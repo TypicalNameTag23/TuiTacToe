@@ -41,7 +41,7 @@ public class StringCoder : ValueCoder<string?>
             if (sizeBytes == 0)                     // if its zero, the value is null
             {
                 value.Value = null;
-                return 0;
+                return sizeof(int);
             }
 
             value.Value = System.Text.Encoding.ASCII.GetString(data[sizeof(int)..(sizeof(int) + sizeBytes)]);
