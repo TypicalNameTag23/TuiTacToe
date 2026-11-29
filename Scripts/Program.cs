@@ -1,9 +1,21 @@
-﻿using System.Security.Cryptography;
+﻿using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using Common;
+using Common.Coding.Decoding;
+using Common.Encoding;
+using Common.Packets.Game;
+using Common.Packets.Generic;
+using Common.Packets.Handshake;
+using Common.Packets.Lobby;
 
 Console.WriteLine("Select script to run:");
 Console.WriteLine("1: Generate config file for SshServer SSH Server keys");
+Console.WriteLine("2: Throughput test");
 var input = Console.ReadLine();
 
 switch (input)
@@ -98,6 +110,101 @@ switch (input)
     //     
     //     break;
     // }
+    case "2":
+    {
+        
+
+        var packetEncoder = PacketEncoderFactory
+            .New()
+            .WithDefaultEncoders()
+            .Create();
+
+        var packetDecoder = PacketDecoderFactory
+            .New()
+            .WithDefaultDecoders()
+            .WithDefaultPackets()
+            .Create();
+        
+        var listener = new TcpListener(IPAddress.Any, 4646);
+        listener.Start();
+        
+        var client = new TcpClient();
+        client.Connect("127.0.0.1", 4646);
+        
+        var server = listener.AcceptTcpClient();
+        var serverPacketHandler = new PacketHandler(server.GetStream(), packetEncoder, packetDecoder, TimeSpan.FromSeconds(5));
+        var clientPacketHandler = new PacketHandler(client.GetStream(), packetEncoder, packetDecoder, TimeSpan.FromSeconds(5));
+        serverPacketHandler.StartAsync(CancellationToken.None);
+        clientPacketHandler.StartAsync(CancellationToken.None);
+        
+        var received = false;
+        serverPacketHandler.OnPacketReceived += (_, _) =>
+        {
+            received = true;
+        };
+        
+        var totalBytesReceivedField = serverPacketHandler
+            .GetType()
+            .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(f => f.Name == "_totalBytesReceived")
+            .First();
+        
+        var timer = new Stopwatch();
+        var averagesCalculated = 0;
+        var averageTime = 0.0;
+        var totalTime = 0.0;
+        var numPackets = 100_000;
+        // var packet = new LobbyJoinInformationPacket("hello world this is a long username", 1000000);
+        // var packet = new OpponentConnectedPacket("Hello World this is a game");
+        var packet = new BoardPlayedPacket(1, 1);
+        while (averagesCalculated < numPackets)
+        {
+            timer.Restart();
+            clientPacketHandler.TrySendAsync(packet).Wait();            
+            while (!received)
+            {
+                //
+            }
+            timer.Stop();
+            totalTime += timer.Elapsed.TotalMicroseconds;
+            averageTime = ((averageTime * averagesCalculated + timer.Elapsed.TotalMicroseconds) / ++averagesCalculated);
+            received = false;
+        }
+        
+        var bytesSent = totalBytesReceivedField.GetValue(serverPacketHandler);
+        totalBytesReceivedField.SetValue(serverPacketHandler, (ulong) 0);
+        
+        var averagesCalculatedResp = 0;
+        var averageTimeResp = 0.0;
+        var totalTimeResp = 0.0;
+        var numPacketsResp = 100_0000;
+        var packetResp = new OpenConnectionPacket();
+        serverPacketHandler.OnPacketReceived += (_, p) =>
+        {
+            serverPacketHandler.TrySendAsync(new AcceptedPacket(((AbstractRespondablePacket)p).Id));
+        };
+        
+        while (averagesCalculatedResp < numPacketsResp)
+        {
+            timer.Restart();
+            clientPacketHandler.TrySendAndGetResponseAsync(packetResp).Wait();            
+            timer.Stop();
+            totalTimeResp += timer.Elapsed.TotalMicroseconds;
+            averageTimeResp = ((averageTimeResp * averagesCalculatedResp + timer.Elapsed.TotalMicroseconds) / ++averagesCalculatedResp);
+            received = false;
+        }
+
+        
+        var cTotalBytesReceivedField = clientPacketHandler
+            .GetType()
+            .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(f => f.Name == "_totalBytesReceived")
+            .First();
+        
+        Console.WriteLine($"Send {numPackets} packets in {totalTime * 0.000001} seconds. The time for a packet to transfer was {averageTime * 0.001}ms. ({bytesSent} bytes)");
+        Console.WriteLine($"Got a response for {numPacketsResp} packets in {totalTimeResp * 0.000001} seconds. The time for a response was {averageTimeResp * 0.001}ms. ({(ulong) cTotalBytesReceivedField.GetValue(clientPacketHandler) + (ulong) totalBytesReceivedField.GetValue(serverPacketHandler)} bytes");
+        break;
+    }
     default:
     {
         Console.WriteLine("Unknown input.");

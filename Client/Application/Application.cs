@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using Client.Views;
 using Painter;
 using Painter.Drawables;
@@ -22,7 +23,7 @@ public partial class Application(
     private Painter.Application _app;
 
     private CancellationTokenSource? _cancellationTokenSource;
-    private ServerConnectionHandler _serverConnectionHandler;
+    private ServerConnectionHandler? _serverConnectionHandler;
     private GameSessionManager _gameSessionManager;
     
     /// <summary>
@@ -30,23 +31,36 @@ public partial class Application(
     /// todo: revise
     /// </summary>
     public EventHandler<EventArgs>? OnDisconnect;
-    
+
+    private X509Certificate2 _cert;
+
     public async Task StartAsync()
     {
+        // assume we are running somewhere under the TuiTacToe directory
+        // it works and im not too concerned with dev experience
+        // if you are trying to run the project from outside the directory then thats your problem for now
+        var directory = Directory.GetCurrentDirectory();
+        while (!directory.EndsWith("TuiTacToe") && directory != $"{Path.PathSeparator}")
+        {
+            directory = Directory.GetParent(directory)!.FullName;
+        }
+        
+        directory = Path.Combine(directory, "Client");
+
         _contentDisplay = new ContentControl();
         _app = new Painter.Application(terminal);
         _app.Content = BuildApplicationContent();
-        _app.AddGlobalKeyBind(Application.CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
-
-        _serverConnectionHandler = new ServerConnectionHandler(serverAddress, serverPort);
-        _serverConnectionHandler.OnConnectionClosed += OnDisconnectedFromBackend;
-        await ConnectToBackendAsync();
-
-        _gameSessionManager = new GameSessionManager(_serverConnectionHandler);
-        _gameSessionManager.OnGameCompleted += OnGameCompleted;
+        _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
         
         try
         {
+            _cert = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(Path.Combine(directory, "cert.pem")));
+            _serverConnectionHandler = new ServerConnectionHandler(serverAddress, serverPort, _cert);
+            _serverConnectionHandler.OnConnectionClosed += OnDisconnectedFromBackend;
+            await ConnectToBackendAsync();
+
+            _gameSessionManager = new GameSessionManager(_serverConnectionHandler);
+            _gameSessionManager.OnGameCompleted += OnGameCompleted;
             await _app.StartAsync();
         }
         catch (Exception e)
@@ -59,18 +73,21 @@ public partial class Application(
 
     public async Task DisconnectAsync()
     {
-        await _serverConnectionHandler.DisconnectAsync();
+        if (_serverConnectionHandler != null)
+        {
+            await _serverConnectionHandler.DisconnectAsync();
+        }
         _app.Kill();
         OnDisconnect?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnGameCompleted(object? sender, bool e)
     {
-        _app.RemoveGlobalBoundKey(Application.CtrlCKey);
-        _app.AddGlobalKeyBind(Application.CtrlCKey, (_, _) =>
+        _app.RemoveGlobalBoundKey(CtrlCKey);
+        _app.AddGlobalKeyBind(CtrlCKey, (_, _) =>
         {
-            _app.RemoveGlobalBoundKey(Application.CtrlCKey);
-            _app.AddGlobalKeyBind(Application.CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
+            _app.RemoveGlobalBoundKey(CtrlCKey);
+            _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
             _app.QueueAction(() => _contentDisplay.Content = new MainPageView(OnCreateLobbyClickAsync, OnJoinLobbyClick, OnLeaderboardClickAsync));
         });
     }
@@ -82,21 +99,21 @@ public partial class Application(
             return;
         }
         
-        _app.RemoveGlobalBoundKey(Application.CtrlCKey);
+        _app.RemoveGlobalBoundKey(CtrlCKey);
         if (!await _gameSessionManager.TryLeaveGameLobby())
         {
-            _app.AddGlobalKeyBind(Application.CtrlCKey, (_, _) => { _ = LeaveLobbyAsync(); });
+            _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { _ = LeaveLobbyAsync(); });
             return;
         }
 
-        _app.AddGlobalKeyBind(Application.CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
+        _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
         _app.QueueAction(() => _contentDisplay.Content = new MainPageView(OnCreateLobbyClickAsync, OnJoinLobbyClick, OnLeaderboardClickAsync));
     }
 
     private async Task ConnectToBackendAsync()
     {
         _cancellationTokenSource = new CancellationTokenSource();
-        if (await _serverConnectionHandler.TryConnectAsync(_cancellationTokenSource))
+        if (await _serverConnectionHandler!.TryConnectAsync(_cancellationTokenSource))
         {
             _app.QueueAction(() => _contentDisplay.Content = new LoginView(OnLoginButtonClickAsync, OnSignUpButtonClickAsync));
         }
@@ -104,8 +121,8 @@ public partial class Application(
 
     private void OnDisconnectedFromBackend(object? s, EventArgs e)
     {
-        _app.RemoveGlobalBoundKey(Application.CtrlCKey);
-        _app.AddGlobalKeyBind(Application.CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
+        _app.RemoveGlobalBoundKey(CtrlCKey);
+        _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
         
         if (_contentDisplay.Content is DisconnectedView)
         {
@@ -118,6 +135,6 @@ public partial class Application(
     public void Dispose()
     {
         _cancellationTokenSource?.Dispose();
-        _serverConnectionHandler.Dispose();
+        _serverConnectionHandler!.Dispose();
     }
 }

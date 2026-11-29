@@ -13,6 +13,7 @@ public partial class Session
 
     private async Task HandleBoardPlayedAsync(BoardPlayedPacket packet)
     {
+        // only allow if the client is authenticated, in game, and can play at the position
         if (!Authenticated || GameSession is null || !GameSession.PlayPosition(this, packet.X, packet.Y))
         {
             await _packetHandler.TrySendAsync(new DeniedPacket(packet.Id));

@@ -167,10 +167,10 @@ public partial class Session : IDisposable
                {
                     var leaderboard = await _leaderboardSource.GetLeaderboardAsync();
                     var first = leaderboard.Count >= 1 ? leaderboard[0] : null;
-                    var s = leaderboard.Count >= 2 ? leaderboard[1] : null;
-                    var t = leaderboard.Count == 3 ? leaderboard[2] : null;
+                    var second = leaderboard.Count >= 2 ? leaderboard[1] : null;
+                    var third = leaderboard.Count == 3 ? leaderboard[2] : null;
                     
-                    await _packetHandler.TrySendAsync(new LeaderboardInformationPacket(((AbstractRespondablePacket)packet).Id, first, s, t));
+                    await _packetHandler.TrySendAsync(new LeaderboardInformationPacket(((AbstractRespondablePacket)packet).Id, first, second, third));
                     break;
                }
                default:

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using Common;
 using Common.Coding.Decoding;
 using Common.Decoding;
@@ -15,6 +17,7 @@ public class ServerConnectionHandler : IDisposable
 {
      private readonly IPAddress _address;
      private readonly ushort _port;
+     private readonly X509Certificate2 _cert;
      private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(5);
      
      private CancellationTokenSource? _cancellationTokenSource;
@@ -28,10 +31,11 @@ public class ServerConnectionHandler : IDisposable
      private SslStream _ssl;
      public bool Connected => _server != null;
 
-     public ServerConnectionHandler(IPAddress address, ushort port)
+     public ServerConnectionHandler(IPAddress address, ushort port, X509Certificate2 cert)
      {
           _address = address;
           _port = port;
+          _cert = cert;
           _encoder = PacketEncoderFactory
                .New()
                .WithDefaultEncoders()
@@ -59,9 +63,9 @@ public class ServerConnectionHandler : IDisposable
                _ssl = new SslStream(_server.GetStream());
                await _ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
                {
-                    RemoteCertificateValidationCallback = delegate { return true; }
+                    RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate?.GetCertHashString() == _cert.Thumbprint
                });
-               
+
                _packetProcessor = new PacketHandler(_ssl, _encoder, _decoder, TimeSpan.FromSeconds(5));
                _packetProcessor.OnPacketReceived += (s, p) => OnPacketReceived?.Invoke(s, p);
                _ = _packetProcessor.StartAsync(cancellationTokenSource.Token);
@@ -71,12 +75,11 @@ public class ServerConnectionHandler : IDisposable
                if (response is not { PacketType: PacketType.Accepted })
                {
                     Console.WriteLine("Failed to connect to the backend server, server responded with non Accepted packet!");
-                    
+
                     await CloseConnectionAsync();
                     return false;
                }
 
-               // TrySendAsync(new AcceptedPacket(1));
                _ = StartHeartbeatTask();
           }
           catch (SocketException e)
@@ -84,6 +87,14 @@ public class ServerConnectionHandler : IDisposable
                Console.WriteLine("Failed to connect to the backend server, is it up?");
                Console.WriteLine(e);
 
+               await CloseConnectionAsync();
+               return false;
+          }
+          catch (AuthenticationException e)
+          {
+               Console.WriteLine("Failed to verify the backend server's identity!");
+               Console.WriteLine(e);
+               
                await CloseConnectionAsync();
                return false;
           }

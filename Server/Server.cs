@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Common.Utilities;
@@ -9,9 +10,16 @@ using Server.Data.Models;
 
 namespace Server;
 
+/// <summary>
+/// The backend server
+/// </summary>
+/// <param name="port">The port the server runs on</param>
+/// <param name="certificate">The certificate to use for TLS encryption, null if TLS should be disabled</param>
+/// <param name="userRepository">The user repository</param>
+/// <param name="leaderboardSource">The leaderboard source</param>
 public class Server(
     int port, 
-    X509Certificate2 certificate, 
+    X509Certificate2? certificate, 
     IUserRepository userRepository, 
     ILeaderboardSource leaderboardSource) : IDisposable
 {
@@ -35,6 +43,7 @@ public class Server(
         while (Running)
         {
             Poll();
+            // dont exhaust thread
             Thread.Sleep(PollTimeoutMillis);
         }
     }
@@ -57,13 +66,29 @@ public class Server(
         while (_listener.Pending())
         {
             var client = _listener.AcceptTcpClient();
-            var ssl = new SslStream(client.GetStream());
-            ssl.AuthenticateAsServer(certificate);
-            
-            Console.WriteLine($"Server: {ssl.SslProtocol}, {ssl.NegotiatedCipherSuite}");
+            Stream stream = client.GetStream();
+
+            // here mainly for testing purposes where it is easier to just not find a cert
+            if (certificate != null)
+            {
+                var ssl = new SslStream(client.GetStream());
+                
+                try
+                {
+                    ssl.AuthenticateAsServer(certificate);
+                    Console.WriteLine($"Server: {ssl.SslProtocol}, {ssl.NegotiatedCipherSuite}");
+                    stream = ssl;
+                }
+                catch (AuthenticationException e)
+                {
+                    Console.WriteLine("Failed to authenticate with client:");
+                    Console.WriteLine(e.Message);
+                    return;
+                }
+            }
             
             var session = new Session(
-                ssl, 
+                stream, 
                 leaderboardSource, 
                 CreateGameSession,
                 GetGameSession,
@@ -99,15 +124,13 @@ public class Server(
             }
             
             var hashedPassword = HashHelper.HashPassword(password, user.Salt);
-            Console.WriteLine(Convert.ToBase64String(hashedPassword));
-            Console.WriteLine(user.PasswordHash);
-            var a = CryptographicOperations.FixedTimeEquals(hashedPassword,user.PasswordHash);
-            Console.WriteLine(a);
-            return a ? user : null;
+            // use this to prevent timing attacks
+            var passwordsMatch = CryptographicOperations.FixedTimeEquals(hashedPassword,user.PasswordHash);
+            return passwordsMatch ? user : null;
         }
         catch (Exception e)
         {
-            Console.WriteLine("Failed to create user: " + username);
+            Console.WriteLine("Failed to validate user: " + username);
             Console.WriteLine(e);
 
             return null;
@@ -155,15 +178,17 @@ public class Server(
 
     private GameSession CreateGameSession(Session session)
     {
-        if (_gameSessionMap.Count >= 999_990_000)
-        {
-            Console.WriteLine("womp womp");
-            throw new Exception("womp womp");
-        }
-        
         var lobbyId = _random.Next(10_000, 1_000_000_000);
+        // keep generating ids until we have a unique one
         while (_gameSessionMap.ContainsKey(lobbyId))
         {
+            // there should never be this many games, this is just here for fun ig
+            if (_gameSessionMap.Count >= 999_990_000)
+            {
+                Console.WriteLine("womp womp");
+                throw new Exception("womp womp");
+            }
+            
             lobbyId = _random.Next(10_000, 1_000_000_000);
         }
 
