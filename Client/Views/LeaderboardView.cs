@@ -21,6 +21,7 @@ public class LeaderboardView : Drawable
 
     private void BuildDrawable()
     {
+        // quick and dirty ui, it works...
         var first = new TextBlock
         {
             Text = _first is null ? $"No First Place!!" : $"1: {_first.Username} | Wins: {_first.Wins}",

@@ -83,7 +83,19 @@ public class LoginView : Drawable
             .SetContent(new TextBlock { Text = "Password" }, row: 4, column: 1)
             .SetContent(_passwordTextBox, row: 5, column: 1)
             .SetContent(buttonGrid, row: 7, column: 1);
+
+        var contentGrid = new Grid
+            {
+                RowDefinitions = RowDefinition.Of("*, 1")
+            }
+            .SetContent(grid)
+            .SetContent(new TextBlock
+            {
+                Text = "    [TAB]: Cycle Focus  |  [SPACE]: Interact  |  [CTRL+C]: Exit Lobby    ",
+                OverflowStyle = OverflowStyle.Cutoff,
+                BackgroundColor = Color.Black
+            }, row: 1);
         
-        Attach(grid);
+        Attach(contentGrid);
     }
 }

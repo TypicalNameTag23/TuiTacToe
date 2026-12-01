@@ -12,6 +12,7 @@ public class LimitedTextBox : TextBox
 
     public override void Interact(KeyPressedEventArgs args)
     {
+        // allow special characters such as delete to be passed on (127, 0-31) even when at char limit
         if (args.Character > 31 && args.Character < 127 && Text.Length >= CharacterLimit)
         {
             args.Handled = true;
