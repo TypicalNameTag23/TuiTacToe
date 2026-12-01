@@ -28,7 +28,7 @@ public class ServerConnectionHandler : IDisposable
      public EventHandler<AbstractPacket>? OnPacketReceived;
      private readonly PacketEncoder _encoder;
      private readonly PacketDecoder _decoder;
-     private SslStream _ssl;
+     private SslStream? _ssl;
      public bool Connected => _server != null;
 
      public ServerConnectionHandler(IPAddress address, ushort port, X509Certificate2 cert)
@@ -73,7 +73,16 @@ public class ServerConnectionHandler : IDisposable
                // create a new packet processor to process incoming data from the stream
                _packetProcessor = new PacketHandler(_ssl, _encoder, _decoder, TimeSpan.FromSeconds(5));
                // tell packet processor what to do when it decodes a packet
-               _packetProcessor.OnPacketReceived += (s, p) => OnPacketReceived?.Invoke(s, p);
+               _packetProcessor.OnPacketReceived += (s, p) =>
+               {
+                    if (p is CloseConnectionPacket)
+                    {
+                         CloseConnectionAsync().Wait();
+                         return;
+                    }
+                    
+                    OnPacketReceived?.Invoke(s, p);
+               };
                // start the processor and allow it to run in the background
                // pass the cancellation token to allow for canceling the task if need be
                _ = _packetProcessor.StartAsync(cancellationTokenSource.Token);
@@ -211,8 +220,11 @@ public class ServerConnectionHandler : IDisposable
           await _cancellationTokenSource!.CancelAsync();
           
           // close connection to server and free resources
-          _ssl.Close();
-          await _ssl.DisposeAsync();
+          if (_ssl != null)
+          {
+               _ssl.Close();
+               await _ssl.DisposeAsync();
+          }
           
           _server!.Close();
           _server.Dispose();

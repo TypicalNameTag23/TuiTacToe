@@ -38,7 +38,10 @@ public class DisconnectedView : Drawable
     
     private void BuildDrawable()
     {
-        Attach(new Grid { RowDefinitions = RowDefinition.Of($"*, 1, {Defaults.SmallSpacing}, {Defaults.DefaultBlockSize}, *, 1"), }
+        var grid = new Grid
+            {
+                RowDefinitions = RowDefinition.Of($"*, 1, {Defaults.SmallSpacing}, {Defaults.DefaultBlockSize}, *"),
+            }
             .SetContent(
                 new TextBlock
                 {
@@ -47,13 +50,26 @@ public class DisconnectedView : Drawable
                 }, row: 1)
             .SetContent(
                 new Grid { ColumnDefinitions = Defaults.Centered }
-                    .SetContent(_reconnectButton, column: 1), row: 3)
+                    .SetContent(_reconnectButton, column: 1), row: 3);
+
+        // my grid math is off somewhere in my grid code
+        // maybe something to do with the number of fixed size rows i have in the grid above
+        // either way
+        // adding a static one pixel row to the end of the grid above
+        // does not always render that one pixel section, sometimes it gets cut off at the bottom
+        // this is a good enough workaround
+        var contentGrid = new Grid
+            {
+                RowDefinitions = RowDefinition.Of("*, 1")
+            }
+            .SetContent(grid)
             .SetContent(new TextBlock
             {
                 Text = "    [TAB]: Cycle Focus  |  [SPACE]: Interact  |  [CTRL+C]: Quit    ",
                 OverflowStyle = OverflowStyle.Cutoff,
                 BackgroundColor = Color.Black
-            }, row: 5)
-        );
+            }, row: 1);
+        
+        Attach(contentGrid);
     }
 }
