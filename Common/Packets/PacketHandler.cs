@@ -36,12 +36,15 @@ public class PacketHandler
      {
           _cancellationToken = cancellationToken;
 
+          // create new network stream processor to read incoming data on stream into buffer
+          // tell it to call ProcessIncomingData function when there is data in buffer
           var networkProcessor = new NetworkStreamProcessor(_stream, ProcessIncomingData);
           await networkProcessor.StartAsync(cancellationToken);
      }
      
      public async Task<bool> TrySendAsync(AbstractPacket packet)
      {
+          // if the packet is a respondable packet, give it an id so that we can monitor for a response
           if (packet is AbstractRespondablePacket responsePacket)
           {
                responsePacket.Id = _packetIdCounter++;
@@ -50,6 +53,7 @@ public class PacketHandler
           
           try
           {
+               // encode the packet and write the bytes to the stream
                var encoded = _encoder.Encode(packet);
                await _stream.WriteAsync(encoded, _cancellationToken);
                
@@ -87,47 +91,59 @@ public class PacketHandler
      {
           var stopwatch = new Stopwatch();
           stopwatch.Start();
+          
+          // run new nonblocking task to wait for response
           return Task.Run(() =>
           {
+               // while not canceled
                while (!_cancellationToken.IsCancellationRequested)
                {
+                    // check to see if the response has arrived
                     if (_pendingResponsePackets[packet.Id] != null)
                     {
+                         // if so, remove it from the dictionary of pending responses and return the response
                          _pendingResponsePackets.Remove(packet.Id, out var response);
                          stopwatch.Stop();
 
                          return response!;
                     }
 
+                    // otherwise check if the timeout has elapsed
                     if (stopwatch.Elapsed > _timeOut)
                     {
+                         // if so, remove the pending packet and return null
                          stopwatch.Stop();
                          _pendingResponsePackets.Remove(packet.Id, out _);
                          return null;
                     }
                }
                
+               // if the task gets canceled, return null
                return null;
           }, _cancellationToken);
      }
 
      private int ProcessIncomingData(ReadOnlySequence<byte> buffer)
      {
+          // try decoding a packet from the provided buffer
           var bytesRead = _decoder.TryReadPacket([..buffer.FirstSpan], out var packet);
           if (bytesRead == -1)
           {
+               // if nothing was decoded, dont remove anything from the buffer
                return -1;
           }
           
           _totalBytesReceived += (ulong) bytesRead;
           Console.WriteLine($"Received packet: {packet} [Bytes Received: {bytesRead} | Total Bytes Received: {_totalBytesReceived}]");
-          if (packet is AbstractResponsePacket responsePacket 
-              && _pendingResponsePackets.ContainsKey(responsePacket.Id))
+          // if the packet is responding to something that we are waiting for a response for
+          if (packet is AbstractResponsePacket responsePacket && _pendingResponsePackets.ContainsKey(responsePacket.Id))
           {
+               // add it so that the response task will pick it up
                _pendingResponsePackets[responsePacket.Id] = responsePacket;
                return bytesRead;
           }
           
+          // otherwise generically notify any listeners that a packet was received
           OnPacketReceived?.Invoke(this, packet!);
           return bytesRead;
      }

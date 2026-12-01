@@ -13,16 +13,20 @@ public class ValueDecoder(Dictionary<Type, IValueCoder> coders)
     public int TryDecodeInto(byte[] buffer, Codable codable)
     {
         var bytesRead = 0;
+        // loop through the registered values in the decodable object
         foreach (var codableValue in codable.CodableValues)
         {
+            // try to find a decoder for that value
             if (!coders.TryGetValue(codableValue.Type, out var valueDecoder))
             {
                 throw new CoderNotFoundException(codableValue.Type);
             }
 
+            // defer to decoder and add the number of bytes read
             bytesRead += valueDecoder.DecodeInto(this, codableValue, buffer[bytesRead..]);
         }
         
+        // clear bytes read from buffer
         return bytesRead;
     }
 }

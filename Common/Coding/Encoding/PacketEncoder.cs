@@ -20,6 +20,7 @@ public class PacketEncoder
     
     public byte[] Encode(AbstractPacket packet)
     {
+        // encode packet type + packet data
         var encodedPacketType = BitConverters.GetBytesEndianIndependent((short) packet.PacketType);
         var encodedPacket = _encoder.Encode(packet);
         var encoded = new byte[encodedPacketType.Length + encodedPacket.Length];

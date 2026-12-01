@@ -8,6 +8,7 @@ namespace Client.Drawables;
 
 public class PasswordTextBox : LimitedTextBox
 {
+    // rendering code copied from Painter project
     public override void Draw(ICanvas canvas)
     {
         var width = Width;

@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Common;
 using Common.Coding.Decoding;
@@ -11,10 +10,9 @@ using Common.Encoding;
 using Common.Packets.Game;
 using Common.Packets.Generic;
 using Common.Packets.Handshake;
-using Common.Packets.Lobby;
 
 Console.WriteLine("Select script to run:");
-Console.WriteLine("1: Generate config file for SshServer SSH Server keys");
+Console.WriteLine("1: Generate config files and SSH Server keys");
 Console.WriteLine("2: Throughput test");
 var input = Console.ReadLine();
 
@@ -35,16 +33,23 @@ switch (input)
             Console.WriteLine("Unable to find SshServer project directory, does it exist?");
             return;
         }
+        
+        var serverDirectory = Path.Join(baseDirectory, "Server");
+        if (!Directory.Exists(serverDirectory))
+        {
+            Console.WriteLine("Unable to find Server project directory, does it exist?");
+            return;
+        }
 
-        FileStream fileStream;
+        FileStream clientConfigFileStream;
         var configFilePath = Path.Combine(clientDirectory, "config.txt");
         if (!File.Exists(configFilePath))
         {
-            fileStream = File.Create(configFilePath);
+            clientConfigFileStream = File.Create(configFilePath);
         }
         else
         {
-            fileStream = File.OpenWrite(configFilePath);
+            clientConfigFileStream = File.OpenWrite(configFilePath);
         }
         
         var rsa = RSA.Create(2048);
@@ -52,18 +57,30 @@ switch (input)
         var ecdsa384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var ecdsa521 = ECDsa.Create(ECCurve.NamedCurves.nistP521);
         
-        fileStream.Write(Encoding.ASCII.GetBytes($"RSA_KEY{Environment.NewLine}{rsa.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
-        fileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP256_KEY{Environment.NewLine}{ecdsa256.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
-        fileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP384_KEY{Environment.NewLine}{ecdsa384.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
-        fileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP521_KEY{Environment.NewLine}{ecdsa521.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
-        fileStream.Close();
-        fileStream.Dispose();
+        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"RSA_KEY{Environment.NewLine}{rsa.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
+        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP256_KEY{Environment.NewLine}{ecdsa256.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
+        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP384_KEY{Environment.NewLine}{ecdsa384.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
+        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP521_KEY{Environment.NewLine}{ecdsa521.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
+        clientConfigFileStream.Close();
+        clientConfigFileStream.Dispose();
         rsa.Dispose();
         ecdsa256.Dispose();
         ecdsa384.Dispose();
         ecdsa521.Dispose();
         
-        Console.WriteLine("Created config file.");
+        FileStream serverConfigFileStream;
+        var serverConfigFilePath = Path.Combine(serverDirectory, "config.txt");
+        if (!File.Exists(configFilePath))
+        {
+            serverConfigFileStream = File.Create(serverConfigFilePath);
+        }
+        else
+        {
+            serverConfigFileStream = File.OpenWrite(serverConfigFilePath);
+        }
+        
+        serverConfigFileStream.Write("CONNECTION_STRING"u8);
+        Console.WriteLine("Created config files.");
         
         break;
     }

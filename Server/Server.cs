@@ -36,6 +36,7 @@ public class Server(
     public void Start()
     {
         Running = true;
+        // start listening for new tcp connections
         _listener = new TcpListener(IPAddress.Any, port);
         _listener.Start();
         Console.WriteLine($"Server running and listening on port {port}...");
@@ -55,7 +56,9 @@ public class Server(
         
         foreach (var session in _sessions)
         {
+            // dont notify us of disconnects
             session.OnDisconnect -= OnSessionDisconnected;
+            // disconnect client
             await session.DisconnectAsync();
             session.Dispose();
         }
@@ -63,6 +66,7 @@ public class Server(
 
     private void Poll()
     {
+        // accept new connections
         while (_listener.Pending())
         {
             var client = _listener.AcceptTcpClient();
@@ -75,6 +79,7 @@ public class Server(
                 
                 try
                 {
+                    // authenticate ssl stream
                     ssl.AuthenticateAsServer(certificate);
                     Console.WriteLine($"Server: {ssl.SslProtocol}, {ssl.NegotiatedCipherSuite}");
                     stream = ssl;
@@ -105,6 +110,7 @@ public class Server(
 
     private GameSession? GetGameSession(int lobbyId)
     {
+        // try and get the game session being requested, make sure that there isn't already a guest in the lobby
         if (!_gameSessionMap.TryGetValue(lobbyId, out var gameSession) || gameSession.Guest != null)
         {
             return null;
@@ -117,15 +123,19 @@ public class Server(
     {
         try
         {
+            // get the user
             var user = await userRepository.GetUserAsync(username);
             if (user == null)
             {
+                // if they dont exist return nothing
                 return null;
             }
             
+            // otherwise hash the provided password with the user's salt
             var hashedPassword = HashHelper.HashPassword(password, user.Salt);
             // use this to prevent timing attacks
             var passwordsMatch = CryptographicOperations.FixedTimeEquals(hashedPassword,user.PasswordHash);
+            // if the hashes match, return the user to signify a valid password, otherwise null
             return passwordsMatch ? user : null;
         }
         catch (Exception e)
@@ -141,11 +151,14 @@ public class Server(
     {
         var hashedPassword = HashHelper.HashPassword(password, out var salt);
         
+        // store the hashed password and corresponding salt
         var user = new User(username, hashedPassword, salt);
         try
         {
+            // if we cant create a user
             if (!await userRepository.CreateUserAsync(user))
             {
+                // another user with the same username already exists
                 return null;
             }
         }
@@ -192,8 +205,11 @@ public class Server(
             lobbyId = _random.Next(10_000, 1_000_000_000);
         }
 
+        // create the game session
         var gameSession = new GameSession(lobbyId, session);
+        // subscribe to the completion event
         gameSession.OnGameCompleted += OnGameCompleted;
+        // add it to the game session map
         _gameSessionMap.Add(lobbyId, gameSession);
         
         return gameSession;
@@ -201,14 +217,17 @@ public class Server(
 
     private void OnGameCompleted(object? sender, Session e)
     {
+        // when the game session is completed remove it from the active game sessions
         var gameSession = sender as GameSession;
         _gameSessionMap.Remove(gameSession!.LobbyId);
     }
 
     private void OnSessionDisconnected(object? sender, EventArgs args)
     {
+        // called when the session disconnects
         var session = (Session) sender!;
         
+        // remove the session from the active sessions list and free up its resources
         _sessions.Remove(session);
         session.Dispose();
     }

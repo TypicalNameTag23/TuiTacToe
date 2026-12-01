@@ -47,6 +47,7 @@ public partial class Application(
         
         directory = Path.Combine(directory, "Client");
 
+        // setup application for rendering
         _contentDisplay = new ContentControl();
         _app = new Painter.Application(terminal);
         _app.Content = BuildApplicationContent();
@@ -54,6 +55,7 @@ public partial class Application(
         
         try
         {
+            // read cert to verify server identity
             _cert = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(Path.Combine(directory, "cert.pem")));
             _serverConnectionHandler = new ServerConnectionHandler(serverAddress, serverPort, _cert);
             _serverConnectionHandler.OnConnectionClosed += OnDisconnectedFromBackend;
@@ -65,29 +67,37 @@ public partial class Application(
         }
         catch (Exception e)
         {
+            // dont allow exceptions in single application to crash all other users
             Console.WriteLine("Something occured and the application crashed, disconnecting!");
             Console.WriteLine(e);
             _ = DisconnectAsync();
         }
     }
 
+    /// <summary>
+    /// Disconnect from the backend and kill the client application
+    /// </summary>
     public async Task DisconnectAsync()
     {
         if (_serverConnectionHandler != null)
         {
             await _serverConnectionHandler.DisconnectAsync();
         }
+        
         _app.Kill();
         OnDisconnect?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnGameCompleted(object? sender, bool e)
     {
+        // update what going back does
         _app.RemoveGlobalBoundKey(CtrlCKey);
         _app.AddGlobalKeyBind(CtrlCKey, (_, _) =>
         {
+            // update keybinds
             _app.RemoveGlobalBoundKey(CtrlCKey);
             _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
+            // go back to lobby
             _app.QueueAction(() => _contentDisplay.Content = new MainPageView(OnCreateLobbyClickAsync, OnJoinLobbyClick, OnLeaderboardClickAsync));
         });
     }
@@ -99,13 +109,16 @@ public partial class Application(
             return;
         }
         
+        // remove keybind so user cant spam while waiting for response
         _app.RemoveGlobalBoundKey(CtrlCKey);
         if (!await _gameSessionManager.TryLeaveGameLobby())
         {
+            // we are still in lobby, reset to prior state
             _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { _ = LeaveLobbyAsync(); });
             return;
         }
 
+        // update keybinds and queue update of displayed content on next render pass
         _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
         _app.QueueAction(() => _contentDisplay.Content = new MainPageView(OnCreateLobbyClickAsync, OnJoinLobbyClick, OnLeaderboardClickAsync));
     }
@@ -115,20 +128,22 @@ public partial class Application(
         _cancellationTokenSource = new CancellationTokenSource();
         if (await _serverConnectionHandler!.TryConnectAsync(_cancellationTokenSource))
         {
+            // if we are connected go to the logon screen
             _app.QueueAction(() => _contentDisplay.Content = new LoginView(OnLoginButtonClickAsync, OnSignUpButtonClickAsync));
         }
     }
 
     private void OnDisconnectedFromBackend(object? s, EventArgs e)
     {
-        _app.RemoveGlobalBoundKey(CtrlCKey);
-        _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
-        
+        // do nothing if we are already on disconnected screen
         if (_contentDisplay.Content is DisconnectedView)
         {
             return;
         }
         
+        // send user to the disconnected screen
+        _app.RemoveGlobalBoundKey(CtrlCKey);
+        _app.AddGlobalKeyBind(CtrlCKey, (_, _) => { DisconnectAsync().Wait(); });
         _app.QueueAction(() => { _contentDisplay.Content = new DisconnectedView(OnReconnectClickAsync); });
     }
 

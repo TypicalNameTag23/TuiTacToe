@@ -35,6 +35,7 @@ public class PacketDecoder
             return -1;
         }
         
+        // get packet type
         var packetType = (PacketType) buffer.GetShort(0);
         if (!_packetRegistry.TryGetValue(packetType, out var packetFactory))
         {
@@ -43,7 +44,10 @@ public class PacketDecoder
         }
         
         packet = packetFactory();
+        // defer decoding rest of data to decoder
         var decodedBytes = _decoder.TryDecodeInto(buffer[sizeof(short)..], packet);
+        
+        // clear decoded bytes + packet type bytes from buffer
         return decodedBytes + sizeof(short);
     }
 }

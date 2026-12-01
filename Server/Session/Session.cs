@@ -61,7 +61,7 @@ public partial class Session : IDisposable
      {
           _cancellationTokenSource = new CancellationTokenSource();
           _packetHandler = new PacketHandler(_clientStream!, _encoder, _decoder, TimeSpan.FromSeconds(5));
-          _packetHandler.OnPacketReceived += (_, packet) => _ = OnPacketReceivedAsync(packet);
+          _packetHandler.OnPacketReceived += (_, packet) => OnPacketReceivedAsync(packet);
           _lastHeartbeat = DateTime.UtcNow;
           
           var packetHandlerTask = _packetHandler.StartAsync(_cancellationTokenSource.Token);
@@ -87,6 +87,7 @@ public partial class Session : IDisposable
 
      public async Task DisconnectAsync()
      {
+          // remove listeners for game session so that they dont get called when we disconnect the client
           GameSession?.OnGameCompleted -= OnGameCompletedAsync;
           GameSession?.OnGuestConnected -= OnOpponentConnectedAsync;
           GameSession?.OnOpponentDisconnected -= OnOpponentDisconnectedAsync;
@@ -94,10 +95,12 @@ public partial class Session : IDisposable
           GameSession?.Disconnect(this);
           GameSession = null;
           
+          // try telling the client that they are being disconnected
           await _packetHandler.TrySendAsync(new CloseConnectionPacket());
           _clientStream?.Close();
           _clientStream = null;
 
+          // cancel long running tasks (heartbeat, packet processor)
           await _cancellationTokenSource.CancelAsync();
           OnDisconnect?.Invoke(this, EventArgs.Empty);
      }

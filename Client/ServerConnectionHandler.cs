@@ -51,6 +51,7 @@ public class ServerConnectionHandler : IDisposable
      public async Task<bool> TryConnectAsync(CancellationTokenSource cancellationTokenSource)
      {
           _cancellationTokenSource = cancellationTokenSource;
+          // make sure we aren't already connected
           if (Connected)
           {
                return true;
@@ -58,18 +59,26 @@ public class ServerConnectionHandler : IDisposable
 
           try
           {
+               // try connecting to the server
                _server = new TcpClient();
                await _server.ConnectAsync(_address, _port);
+               // try encrypting the stream
                _ssl = new SslStream(_server.GetStream());
                await _ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
                {
+                    // verify that the certificate matches the expected cert
                     RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate?.GetCertHashString() == _cert.Thumbprint
                });
 
+               // create a new packet processor to process incoming data from the stream
                _packetProcessor = new PacketHandler(_ssl, _encoder, _decoder, TimeSpan.FromSeconds(5));
+               // tell packet processor what to do when it decodes a packet
                _packetProcessor.OnPacketReceived += (s, p) => OnPacketReceived?.Invoke(s, p);
+               // start the processor and allow it to run in the background
+               // pass the cancellation token to allow for canceling the task if need be
                _ = _packetProcessor.StartAsync(cancellationTokenSource.Token);
 
+               // try to send an open connection packet
                var openConnectionPacket = new OpenConnectionPacket();
                var response = await TrySendAndGetResponseAsync(openConnectionPacket);
                if (response is not { PacketType: PacketType.Accepted })
@@ -80,6 +89,7 @@ public class ServerConnectionHandler : IDisposable
                     return false;
                }
 
+               // we are connected, start sending heartbeats
                _ = StartHeartbeatTask();
           }
           catch (SocketException e)
@@ -104,19 +114,20 @@ public class ServerConnectionHandler : IDisposable
 
      public async Task DisconnectAsync()
      {
+          // if we arent connected do nothing
           if (!Connected)
           {
                return;
           }
 
-          if (await TrySendAsync(new CloseConnectionPacket()))
-          {
-               await CloseConnectionAsync();
-          }
+          // try to notify the server that we are closing the connection 
+          await TrySendAsync(new CloseConnectionPacket());
+          await CloseConnectionAsync();
      }
 
      public async Task<bool> TrySendAsync(AbstractPacket packet)
      {
+          // dont try sending packets if we know we are not connected
           if (!Connected)
           {
                return false;
@@ -124,13 +135,16 @@ public class ServerConnectionHandler : IDisposable
           
           try
           {
+               // try to send a packet
                await _packetProcessor!.TrySendAsync(packet);
           }
           catch (Exception e)
           {
+               // if an exception is thrown, the server is likely down
                Console.WriteLine("Failed to send packet");
                Console.WriteLine(e);
                
+               // close the connection
                await CloseConnectionAsync();
                return false;
           }
@@ -140,6 +154,7 @@ public class ServerConnectionHandler : IDisposable
 
      public async Task<AbstractResponsePacket?> TrySendAndGetResponseAsync(AbstractRespondablePacket packet)
      {
+          // dont try sending packets if we know we are not connected
           if (!Connected)
           {
                return null;
@@ -147,13 +162,16 @@ public class ServerConnectionHandler : IDisposable
           
           try
           {
+               // try to send a packet
                return await _packetProcessor!.TrySendAndGetResponseAsync(packet);
           }
           catch (Exception e)
           {
+               // if an exception is thrown, the server is likely down
                Console.WriteLine("Failed to send packet");
                Console.WriteLine(e);
                
+               // close the connection
                await CloseConnectionAsync();
                return null;
           }
@@ -161,8 +179,10 @@ public class ServerConnectionHandler : IDisposable
 
      private Task StartHeartbeatTask()
      {
+          // run task on new thread
           return Task.Run(async () =>
           {
+               // while not canceled, keep sending heartbeats
                while (_cancellationTokenSource is { IsCancellationRequested: false })
                {
                     var packet = new HeartbeatPacket();
@@ -181,17 +201,25 @@ public class ServerConnectionHandler : IDisposable
 
      private async Task CloseConnectionAsync()
      {
+          // dont do anything if already disconnected
           if (!Connected)
           {
                return;
           }
           
+          // cancel all tasks that have been fired off (heartbeat, packet processor)
           await _cancellationTokenSource!.CancelAsync();
+          
+          // close connection to server and free resources
+          _ssl.Close();
+          await _ssl.DisposeAsync();
+          
           _server!.Close();
           _server.Dispose();
           Console.WriteLine("Connection closed");
           _server = null;
           
+          // notify listeners that the connection has been closed
           OnConnectionClosed?.Invoke(this, EventArgs.Empty);
      }
 

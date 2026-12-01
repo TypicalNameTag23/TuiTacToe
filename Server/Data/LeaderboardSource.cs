@@ -18,18 +18,14 @@ public class LeaderboardSource(NpgsqlDataSource database) : ILeaderboardSource
         await using var reader = await command.ExecuteReaderAsync();
 
         var users = new List<LeaderboardPlacement>();
+        
+        // while there are users to be read
         while (await reader.ReadAsync())
         {
-            try
-            {
-                users.Add(new LeaderboardPlacement(
-                    reader.GetString(0),
-                    reader.GetInt32(1)));
-            }
-            catch (Exception e)
-            {
-                Console.WriteLine(e);
-            }
+            // read the user into the list
+            users.Add(new LeaderboardPlacement(
+                reader.GetString(0),
+                reader.GetInt32(1)));
         }
 
         return users;

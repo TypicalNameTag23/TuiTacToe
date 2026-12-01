@@ -38,7 +38,7 @@ public class DisconnectedView : Drawable
     
     private void BuildDrawable()
     {
-        Attach(new Grid { RowDefinitions = RowDefinition.Of($"*, 1, {Defaults.SmallSpacing}, {Defaults.DefaultBlockSize}, *"), }
+        Attach(new Grid { RowDefinitions = RowDefinition.Of($"*, 1, {Defaults.SmallSpacing}, {Defaults.DefaultBlockSize}, *, 1"), }
             .SetContent(
                 new TextBlock
                 {
@@ -48,6 +48,12 @@ public class DisconnectedView : Drawable
             .SetContent(
                 new Grid { ColumnDefinitions = Defaults.Centered }
                     .SetContent(_reconnectButton, column: 1), row: 3)
+            .SetContent(new TextBlock
+            {
+                Text = "    [TAB]: Cycle Focus  |  [SPACE]: Interact  |  [CTRL+C]: Quit    ",
+                OverflowStyle = OverflowStyle.Cutoff,
+                BackgroundColor = Color.Black
+            }, row: 5)
         );
     }
 }
