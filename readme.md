@@ -8,7 +8,7 @@
 - Postgresql Server
 
 # Configuration
-By default, the SSH server runs on port 22 and looks for the backend on the loopback (127.0.0.1) address. The backend runs on port 4343. If you want to change this, go to the corresponding Program.cs file and edit the constants there.
+By default, the SSH server runs on port 4342 and looks for the backend on the loopback (127.0.0.1) address. The backend runs on port 4343. If you want to change this, go to the corresponding Program.cs file and edit the constants there.
 
 # Running
 - Run the following on the postgresql server to create the required table
