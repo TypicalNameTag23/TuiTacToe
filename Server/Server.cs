@@ -88,7 +88,7 @@ public class Server(
                 {
                     Console.WriteLine("Failed to authenticate with client:");
                     Console.WriteLine(e.Message);
-                    return;
+                    break;
                 }
             }
             
