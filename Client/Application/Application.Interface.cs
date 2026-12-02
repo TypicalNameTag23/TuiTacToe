@@ -180,7 +180,7 @@ public partial class Application
     private Drawable BuildApplicationContent()
     {
         return new Grid { RowDefinitions = RowDefinition.Of("1, *") }
-            .SetContent(new FpsTacker())
+            .SetContent(new FpsTacker(_app))
             .SetContent(_contentDisplay, row: 1);
     }
 }

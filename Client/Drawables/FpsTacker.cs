@@ -23,7 +23,7 @@ public sealed class FpsTacker : DrawableControl
     private readonly Stopwatch _renderTimeStopwatch;
     private readonly Stopwatch _fpsTimerStopwatch;
 
-    public FpsTacker()
+    public FpsTacker(Painter.Application application)
     {
         var textBlock = new TextBlock
         {
@@ -38,12 +38,13 @@ public sealed class FpsTacker : DrawableControl
         var framesDrawn = 0;
         var fps = 0;
         _fpsTimerStopwatch.Start();
-        Painter.Application.BeforeApplicationDrawFrameEvent += () =>
+        
+        application.BeforeApplicationDrawFrameEvent += () =>
         {
             _renderTimeStopwatch.Restart();
         };
         
-        Painter.Application.AfterApplicationDrawFrameEvent += () =>
+        application.AfterApplicationDrawFrameEvent += () =>
         {
             framesDrawn += 1;
             _renderTimeStopwatch.Stop();
