@@ -91,7 +91,7 @@ public class LoginView : Drawable
             .SetContent(grid)
             .SetContent(new TextBlock
             {
-                Text = "    [TAB]: Cycle Focus  |  [SPACE]: Interact  |  [CTRL+C]: Exit Lobby    ",
+                Text = "    [TAB]: Cycle Focus  |  [SPACE]: Interact  |  [CTRL+C]: Quit    ",
                 OverflowStyle = OverflowStyle.Cutoff,
                 BackgroundColor = Color.Black
             }, row: 1);
