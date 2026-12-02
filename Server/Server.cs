@@ -69,42 +69,50 @@ public class Server(
         // accept new connections
         while (_listener.Pending())
         {
-            var client = _listener.AcceptTcpClient();
-            Stream stream = client.GetStream();
-
-            // here mainly for testing purposes where it is easier to just not find a cert
-            if (certificate != null)
+            try
             {
-                var ssl = new SslStream(client.GetStream());
-                
-                try
-                {
-                    // authenticate ssl stream
-                    ssl.AuthenticateAsServer(certificate);
-                    Console.WriteLine($"Server: {ssl.SslProtocol}, {ssl.NegotiatedCipherSuite}");
-                    stream = ssl;
-                }
-                catch (AuthenticationException e)
-                {
-                    Console.WriteLine("Failed to authenticate with client:");
-                    Console.WriteLine(e.Message);
-                    break;
-                }
-            }
-            
-            var session = new Session(
-                stream, 
-                leaderboardSource, 
-                CreateGameSession,
-                GetGameSession,
-                TryCreateUserAsync,
-                TryUpdateUserAsync,
-                ValidatePasswordAsync);
-            session.OnDisconnect += OnSessionDisconnected;
-            _ = session.StartAsync();
+                var client = _listener.AcceptTcpClient();
+                Stream stream = client.GetStream();
 
-            _sessions.Add(session);
-            Console.WriteLine($"SshServer {client.Client.RemoteEndPoint} connected");
+                // here mainly for testing purposes where it is easier to just not find a cert
+                if (certificate != null)
+                {
+                    var ssl = new SslStream(client.GetStream());
+
+                    try
+                    {
+                        // authenticate ssl stream
+                        ssl.AuthenticateAsServer(certificate);
+                        Console.WriteLine($"Server: {ssl.SslProtocol}, {ssl.NegotiatedCipherSuite}");
+                        stream = ssl;
+                    }
+                    catch (AuthenticationException e)
+                    {
+                        Console.WriteLine("Failed to authenticate with client:");
+                        Console.WriteLine(e.Message);
+                        continue;
+                    }
+                }
+
+                var session = new Session(
+                    stream,
+                    leaderboardSource,
+                    CreateGameSession,
+                    GetGameSession,
+                    TryCreateUserAsync,
+                    TryUpdateUserAsync,
+                    ValidatePasswordAsync);
+                session.OnDisconnect += OnSessionDisconnected;
+                _ = session.StartAsync();
+
+                _sessions.Add(session);
+                Console.WriteLine($"SshServer {client.Client.RemoteEndPoint} connected");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine("Failed to connect to client:");
+                Console.WriteLine(e);
+            }
         }
     }
 
