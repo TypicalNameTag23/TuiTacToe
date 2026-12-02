@@ -17,10 +17,10 @@ switch (input)
         }
         
         Console.WriteLine(baseDirectory);
-        var clientDirectory = Path.Join(baseDirectory, "SshServer");
+        var clientDirectory = Path.Join(baseDirectory, "SshClient");
         if (!Directory.Exists(clientDirectory))
         {
-            Console.WriteLine("Unable to find SshServer project directory, does it exist?");
+            Console.WriteLine("Unable to find SshClient project directory, does it exist?");
             return;
         }
 
