@@ -61,7 +61,6 @@ switch (input)
         clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP256_KEY{Environment.NewLine}{ecdsa256.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
         clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP384_KEY{Environment.NewLine}{ecdsa384.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
         clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP521_KEY{Environment.NewLine}{ecdsa521.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}"));
-        clientConfigFileStream.Close();
         clientConfigFileStream.Dispose();
         rsa.Dispose();
         ecdsa256.Dispose();
@@ -80,6 +79,8 @@ switch (input)
         }
         
         serverConfigFileStream.Write("CONNECTION_STRING"u8);
+        serverConfigFileStream.Dispose();
+        
         Console.WriteLine("Created config files.");
         
         break;
