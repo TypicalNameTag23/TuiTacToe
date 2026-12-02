@@ -30,11 +30,6 @@ public class GameSession(int lobbyId, Session host)
     
     public void Disconnect(Session session)
     {
-        if (Guest == null)
-        {
-            return;
-        }
-        
         var connectedSession = session == Host ? Guest : Host;
 
         OnOpponentDisconnected?.Invoke(this, EventArgs.Empty);
