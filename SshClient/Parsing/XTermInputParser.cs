@@ -13,13 +13,14 @@ public class XTermInputParser : IInputParser
     private const byte UpperCharacterBound = 0x7E;
     private const byte LowerLowercaseLetterBound = 0x61;
     private const byte UpperLowercaseLetterBound = 0x7A;
-    // private const byte Backspace = 0x08;
     private const byte Tab = 0x09;
-    private const byte Backspace = 0x7F; // idk why but ascii character sheets list Backspace as 0x08 and delete as 0x7F... || never mind 0x08 is used for ctrl+delete
+    private const byte Backspace = 0x7F;
     private const byte Enter = 0x0D;
     private const byte CtrlC = 0x03;
 
     // todo: create own mapping of characters and defer to that
+    // janky, ConsoleKey does NOT map one to one to ascii character values
+    // but it mostly works for now so its good enough
     public KeyInfo? Parse(byte[] input)
     {
         switch (input)

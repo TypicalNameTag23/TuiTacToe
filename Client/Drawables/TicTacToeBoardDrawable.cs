@@ -54,6 +54,7 @@ public class TicTacToeBoardDrawable : Drawable
 
     public override void Draw(ICanvas canvas)
     {
+        // if the drawable space is too small draw this instead of the attached controls
         if (canvas.Width < 25 || canvas.Height < 11)
         {
             canvas.Draw(0, canvas.Height / 2, "    Window too small    ", new StrokeStyle

@@ -24,7 +24,6 @@ public class UserRepository(NpgsqlDataSource dataSource) : IUserRepository
             return null;
         }
         
-        // idk why but pgsql is return the wrong bytes, they are correct in the db so something is happening in the process of retrieving them that messes it up
         return new User(
             reader.GetString("username"),
             (byte[]) reader[1],

@@ -15,11 +15,11 @@ public static class HashHelper
     public static byte[] HashPassword(string password, out byte[] salt)
     {
         salt = RandomNumberGenerator.GetBytes(64);
-        return Rfc2898DeriveBytes.Pbkdf2(password, salt, 10000, HashAlgorithmName.SHA256, 256);
+        return Rfc2898DeriveBytes.Pbkdf2(password, salt, 100000, HashAlgorithmName.SHA512, 512);
     }
     
     public static byte[] HashPassword(string password, byte[] salt)
     {
-        return Rfc2898DeriveBytes.Pbkdf2(password, salt, 10000, HashAlgorithmName.SHA256, 256);
+        return Rfc2898DeriveBytes.Pbkdf2(password, salt, 100000, HashAlgorithmName.SHA512, 512);
     }
 }

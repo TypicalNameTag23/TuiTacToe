@@ -1,6 +1,7 @@
 using Common;
 using Common.Packets;
 using Common.Packets.Game;
+using Common.Packets.Generic;
 using Common.Packets.Lobby;
 
 namespace Client;
@@ -35,19 +36,22 @@ public class GameSessionManager
 
     public async Task<bool> TryCreateGameLobby()
     {
+        // dont create a new lobby if we know we are in a game
         if (InGame)
         {
             return false;
         }
         
+        // try sending create lobby packet
         var packet = new CreateLobbyPacket();
         var response = await _connectionHandler.TrySendAndGetResponseAsync(packet);
-        if (response is not { PacketType: PacketType.LobbyCreationInformation })
+        if (response is not LobbyCreationInformationPacket lobbyCreationInfo)
         {
+            // if the server doesnt respond with the creation info something went wrong
             return false;
         }
 
-        var lobbyCreationInfo = (LobbyCreationInformationPacket) response;
+        // extract the information for our current game session
         LobbyCode = lobbyCreationInfo.LobbyId;
         PlayerType = PlayerType.X;
         InGame = true;
@@ -57,20 +61,23 @@ public class GameSessionManager
 
     public async Task<bool> TryJoinLobby(int code)
     {
+        // dont allow user to join a lobby if they are already in a game
         if (InGame)
         {
             return false;
         }
         
+        // try sending a join lobby packet
         var packet = new JoinLobbyPacket(code);
         var response = await _connectionHandler.TrySendAndGetResponseAsync(packet);
-        if (response is not { PacketType: PacketType.LobbyJoinInformation })
+        if (response is not LobbyJoinInformationPacket lobbyJoinInfo)
         {
+            // if we dont get the lobby info something was wrong 
             return false;
         }
 
-        var lobbyJoinInfo = (LobbyJoinInformationPacket) response;
-        OpponentUsername = lobbyJoinInfo.Username;
+        // extract the current game session info
+        OpponentUsername = lobbyJoinInfo.OpponentUsername;
         PlayerType = PlayerType.O;
         InGame = true;
         
@@ -79,18 +86,22 @@ public class GameSessionManager
 
     public async Task<bool> TryLeaveGameLobby()
     {
+        // cant leave a game if we are not in one
         if (!InGame)
         {
             return false;
         }
         
+        // try sending request to leave game to server
         var packet = new LeaveLobbyPacket();
         var response = await _connectionHandler.TrySendAndGetResponseAsync(packet);
         if (response is not { PacketType: PacketType.Accepted })
         {
+            // we are still in the game
             return false;
         }
         
+        // update game session info to reflect that we are no longer in an active session
         InGame = false;
         LobbyCode = null;
         OpponentUsername = null;
@@ -100,11 +111,13 @@ public class GameSessionManager
 
     public async Task<bool> TryPlayingPosition(short x, short y)
     {
+        // not in game, no position to play
         if (!InGame)
         {
             return false;
         }
 
+        // try sending a request to play a position and wait for response
         var packet = new BoardPlayedPacket(x, y);
         var response = await _connectionHandler.TrySendAndGetResponseAsync(packet);
         return response is { PacketType: PacketType.Accepted };
@@ -112,6 +125,7 @@ public class GameSessionManager
 
     private void OnPacketReceived(object? sender, AbstractPacket packet)
     {
+        // packets that can be sent by the server anytime when another use does something
         switch (packet.PacketType)
         {
             case PacketType.OpponentConnected:

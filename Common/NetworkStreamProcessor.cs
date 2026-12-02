@@ -12,6 +12,7 @@ public class NetworkStreamProcessor(Stream stream, Func<ReadOnlySequence<byte>, 
 
     public async Task StartAsync(CancellationToken token)
     {
+        // create a task to asynchronously read and write to the buffer
         _pipe = new Pipe();
         var fillTask = FillPipeAsync(token);
         var readTask = ReadPipeAsync(token);
@@ -27,6 +28,7 @@ public class NetworkStreamProcessor(Stream stream, Func<ReadOnlySequence<byte>, 
             var memory = writer.GetMemory(MinimumBufferSize);
             try
             {
+                // read from stream into the buffer
                 var bytesRead = await stream.ReadAsync(memory, token);
                 if (bytesRead == 0)
                 {
@@ -42,6 +44,7 @@ public class NetworkStreamProcessor(Stream stream, Func<ReadOnlySequence<byte>, 
                 break;
             }
 
+            // write to read buffer
             var result = await writer.FlushAsync(token);
             if (result.IsCompleted)
             {
@@ -60,11 +63,13 @@ public class NetworkStreamProcessor(Stream stream, Func<ReadOnlySequence<byte>, 
             var result = await reader.ReadAsync(token);
             var buffer = result.Buffer;
             var dataProcessed = processData(buffer);
+            // no bytes were processed, dont advance
             if (dataProcessed == -1)
             {
                 continue;
             }
 
+            // advance to unread bytes
             reader.AdvanceTo(buffer.GetPosition(dataProcessed));
             if (result.IsCompleted)
             {
