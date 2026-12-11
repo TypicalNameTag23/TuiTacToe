@@ -7,6 +7,7 @@ using System.Text;
 using Common;
 using Common.Coding.Decoding;
 using Common.Encoding;
+using Common.Packets;
 using Common.Packets.Game;
 using Common.Packets.Generic;
 using Common.Packets.Handshake;
@@ -25,7 +26,7 @@ switch (input)
         {
             baseDirectory = Directory.GetParent(baseDirectory)!.FullName;
         }
-        
+
         Console.WriteLine(baseDirectory);
         var clientDirectory = Path.Join(baseDirectory, "SshClient");
         if (!Directory.Exists(clientDirectory))
@@ -33,7 +34,7 @@ switch (input)
             Console.WriteLine("Unable to find SshClient project directory, does it exist?");
             return;
         }
-        
+
         var serverDirectory = Path.Join(baseDirectory, "Server");
         if (!Directory.Exists(serverDirectory))
         {
@@ -51,22 +52,26 @@ switch (input)
         {
             clientConfigFileStream = File.OpenWrite(configFilePath);
         }
-        
+
         var rsa = RSA.Create(2048);
         var ecdsa256 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var ecdsa384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var ecdsa521 = ECDsa.Create(ECCurve.NamedCurves.nistP521);
-        
-        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"RSA_KEY{Environment.NewLine}{rsa.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}{Environment.NewLine}"));
-        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP256_KEY{Environment.NewLine}{ecdsa256.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}{Environment.NewLine}"));
-        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP384_KEY{Environment.NewLine}{ecdsa384.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}{Environment.NewLine}"));
-        clientConfigFileStream.Write(Encoding.ASCII.GetBytes($"EDCSA_NISTP521_KEY{Environment.NewLine}{ecdsa521.ExportPkcs8PrivateKeyPem()}"));
+
+        clientConfigFileStream.Write(Encoding.ASCII.GetBytes(
+            $"RSA_KEY{Environment.NewLine}{rsa.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}{Environment.NewLine}"));
+        clientConfigFileStream.Write(Encoding.ASCII.GetBytes(
+            $"EDCSA_NISTP256_KEY{Environment.NewLine}{ecdsa256.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}{Environment.NewLine}"));
+        clientConfigFileStream.Write(Encoding.ASCII.GetBytes(
+            $"EDCSA_NISTP384_KEY{Environment.NewLine}{ecdsa384.ExportPkcs8PrivateKeyPem()}{Environment.NewLine}{Environment.NewLine}"));
+        clientConfigFileStream.Write(
+            Encoding.ASCII.GetBytes($"EDCSA_NISTP521_KEY{Environment.NewLine}{ecdsa521.ExportPkcs8PrivateKeyPem()}"));
         clientConfigFileStream.Dispose();
         rsa.Dispose();
         ecdsa256.Dispose();
         ecdsa384.Dispose();
         ecdsa521.Dispose();
-        
+
         FileStream serverConfigFileStream;
         var serverConfigFilePath = Path.Combine(serverDirectory, "config.txt");
         if (!File.Exists(configFilePath))
@@ -77,12 +82,12 @@ switch (input)
         {
             serverConfigFileStream = File.OpenWrite(serverConfigFilePath);
         }
-        
+
         serverConfigFileStream.Write("CONNECTION_STRING"u8);
         serverConfigFileStream.Dispose();
-        
+
         Console.WriteLine("Created config files.");
-        
+
         break;
     }
     // case "2":
@@ -130,8 +135,6 @@ switch (input)
     // }
     case "2":
     {
-        
-
         var packetEncoder = PacketEncoderFactory
             .New()
             .WithDefaultEncoders()
@@ -142,31 +145,30 @@ switch (input)
             .WithDefaultDecoders()
             .WithDefaultPackets()
             .Create();
-        
+
         var listener = new TcpListener(IPAddress.Any, 4646);
         listener.Start();
-        
+
         var client = new TcpClient();
         client.Connect("127.0.0.1", 4646);
-        
+
         var server = listener.AcceptTcpClient();
-        var serverPacketHandler = new PacketHandler(server.GetStream(), packetEncoder, packetDecoder, TimeSpan.FromSeconds(5));
-        var clientPacketHandler = new PacketHandler(client.GetStream(), packetEncoder, packetDecoder, TimeSpan.FromSeconds(5));
+        var serverPacketHandler =
+            new PacketHandler(server.GetStream(), packetEncoder, packetDecoder, TimeSpan.FromSeconds(5));
+        var clientPacketHandler =
+            new PacketHandler(client.GetStream(), packetEncoder, packetDecoder, TimeSpan.FromSeconds(5));
         serverPacketHandler.StartAsync(CancellationToken.None);
         clientPacketHandler.StartAsync(CancellationToken.None);
-        
+
         var received = false;
-        serverPacketHandler.OnPacketReceived += (_, _) =>
-        {
-            received = true;
-        };
-        
+        serverPacketHandler.OnPacketReceived += (_, _) => { received = true; };
+
         var totalBytesReceivedField = serverPacketHandler
             .GetType()
             .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
             .Where(f => f.Name == "_totalBytesReceived")
             .First();
-        
+
         var timer = new Stopwatch();
         var averagesCalculated = 0;
         var averageTime = 0.0;
@@ -178,20 +180,21 @@ switch (input)
         while (averagesCalculated < numPackets)
         {
             timer.Restart();
-            clientPacketHandler.TrySendAsync(packet).Wait();            
+            clientPacketHandler.TrySendAsync(packet).Wait();
             while (!received)
             {
                 //
             }
+
             timer.Stop();
             totalTime += timer.Elapsed.TotalMicroseconds;
             averageTime = ((averageTime * averagesCalculated + timer.Elapsed.TotalMicroseconds) / ++averagesCalculated);
             received = false;
         }
-        
+
         var bytesSent = totalBytesReceivedField.GetValue(serverPacketHandler);
-        totalBytesReceivedField.SetValue(serverPacketHandler, (ulong) 0);
-        
+        totalBytesReceivedField.SetValue(serverPacketHandler, (ulong)0);
+
         var averagesCalculatedResp = 0;
         var averageTimeResp = 0.0;
         var totalTimeResp = 0.0;
@@ -201,26 +204,29 @@ switch (input)
         {
             serverPacketHandler.TrySendAsync(new AcceptedPacket(((AbstractRespondablePacket)p).Id));
         };
-        
+
         while (averagesCalculatedResp < numPacketsResp)
         {
             timer.Restart();
-            clientPacketHandler.TrySendAndGetResponseAsync(packetResp).Wait();            
+            clientPacketHandler.TrySendAndGetResponseAsync(packetResp).Wait();
             timer.Stop();
             totalTimeResp += timer.Elapsed.TotalMicroseconds;
-            averageTimeResp = ((averageTimeResp * averagesCalculatedResp + timer.Elapsed.TotalMicroseconds) / ++averagesCalculatedResp);
+            averageTimeResp = ((averageTimeResp * averagesCalculatedResp + timer.Elapsed.TotalMicroseconds) /
+                               ++averagesCalculatedResp);
             received = false;
         }
 
-        
+
         var cTotalBytesReceivedField = clientPacketHandler
             .GetType()
             .GetFields(BindingFlags.NonPublic | BindingFlags.Instance)
             .Where(f => f.Name == "_totalBytesReceived")
             .First();
-        
-        Console.WriteLine($"Send {numPackets} packets in {totalTime * 0.000001} seconds. The time for a packet to transfer was {averageTime * 0.001}ms. ({bytesSent} bytes)");
-        Console.WriteLine($"Got a response for {numPacketsResp} packets in {totalTimeResp * 0.000001} seconds. The time for a response was {averageTimeResp * 0.001}ms. ({(ulong) cTotalBytesReceivedField.GetValue(clientPacketHandler) + (ulong) totalBytesReceivedField.GetValue(serverPacketHandler)} bytes");
+
+        Console.WriteLine(
+            $"Send {numPackets} packets in {totalTime * 0.000001} seconds. The time for a packet to transfer was {averageTime * 0.001}ms. ({bytesSent} bytes)");
+        Console.WriteLine(
+            $"Got a response for {numPacketsResp} packets in {totalTimeResp * 0.000001} seconds. The time for a response was {averageTimeResp * 0.001}ms. ({(ulong)cTotalBytesReceivedField.GetValue(clientPacketHandler) + (ulong)totalBytesReceivedField.GetValue(serverPacketHandler)} bytes");
         break;
     }
     default:

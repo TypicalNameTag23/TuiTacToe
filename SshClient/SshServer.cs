@@ -1,28 +1,27 @@
 using System.Net;
-using System.Security.Cryptography.X509Certificates;
 using Client;
+using Common;
 using FxSsh;
 using FxSsh.Services;
 using SshClient.Ssh.Parsing;
-using SshServer;
 
 namespace SshClient;
 
 public class SshServer : IDisposable
 {
-    private readonly ushort _port;
     private readonly IPAddress _backendAddress;
     private readonly ushort _backendPort;
-    
-    private readonly FxSsh.SshServer _sshServer;
     private readonly Dictionary<Application, Session> _clientSessionMap = [];
+    private readonly ushort _port;
+
+    private readonly FxSsh.SshServer _sshServer;
 
     public SshServer(ushort port, IPAddress backendAddress, ushort backendPort)
     {
         _port = port;
         _backendAddress = backendAddress;
         _backendPort = backendPort;
-        
+
         try
         {
             // jank but whatever
@@ -31,7 +30,7 @@ public class SshServer : IDisposable
             {
                 directory = Directory.GetParent(directory)!.FullName;
             }
-            
+
             var configReader = new ConfigReader(Path.Join(directory, "config.txt"));
             _sshServer = new FxSsh.SshServer(new StartingInfo(IPAddress.Any, port, "SSH-2.0-tic-tac-toe"));
             _sshServer.AddHostKey("rea-sha2-256", configReader.ReadValue("RSA_KEY"));
@@ -49,6 +48,11 @@ public class SshServer : IDisposable
         _sshServer.ConnectionAccepted += OnConnectionAccepted;
     }
 
+    public void Dispose()
+    {
+        _sshServer.Dispose();
+    }
+
     public void Start()
     {
         _sshServer.Start();
@@ -63,7 +67,7 @@ public class SshServer : IDisposable
             client.DisconnectAsync().Wait();
         }
     }
-    
+
     private void OnConnectionAccepted(object? sender, Session session)
     {
         Console.WriteLine($"Connection accepted");
@@ -75,11 +79,12 @@ public class SshServer : IDisposable
     {
         if (sender is null)
         {
-            return; 
+            return;
         }
-        
-        var session = (Session) sender;
-        Console.WriteLine($"Session {Convert.ToHexString(session.SessionId).Replace("-", "")} requesting service: {e.GetType().Name}.");
+
+        var session = (Session)sender;
+        Console.WriteLine(
+            $"Session {Convert.ToHexString(session.SessionId).Replace("-", "")} requesting service: {e.GetType().Name}.");
         switch (e)
         {
             case UserAuthService userAuthService:
@@ -104,26 +109,22 @@ public class SshServer : IDisposable
 
     private void PtyReceived(PtyArgs e, Session session)
     {
-        Console.WriteLine($"Session {Convert.ToHexString(session.SessionId).Replace("-", "")} requesting new pseudo terminal");
-        
+        Console.WriteLine(
+            $"Session {Convert.ToHexString(session.SessionId).Replace("-", "")} requesting new pseudo terminal");
+
         var terminal = new SshTerminal(e, new XTermInputParser());
         var client = new Application(terminal, _backendAddress, _backendPort);
         client.OnDisconnect += OnClientDisconnect;
-        
+
         _ = client.StartAsync();
         _clientSessionMap[client] = session;
     }
 
     private void OnClientDisconnect(object? sender, EventArgs e)
     {
-        var client = (Application) sender!;
-        
+        var client = (Application)sender!;
+
         _clientSessionMap[client].Disconnect();
         _clientSessionMap.Remove(client);
-    }
-
-    public void Dispose()
-    {
-        _sshServer.Dispose();
     }
 }

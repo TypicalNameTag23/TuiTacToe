@@ -1,40 +1,34 @@
-using System.Buffers;
 using System.IO.Pipelines;
-using System.Net.Sockets;
 
-namespace Common;
+namespace Common.Streams;
 
-public class NetworkStreamProcessor(Stream stream, Func<ReadOnlySequence<byte>, int> processData)
+public class NetworkStreamProcessor(Stream stream, IDataProcessor dataProcessor, int minimumBufferSize = 512)
 {
-    private const int MinimumBufferSize = 512;
-    
-    private Pipe _pipe;
+    private Pipe? _pipe;
 
-    public async Task StartAsync(CancellationToken token)
+    public Task StartAsync(CancellationToken token)
     {
-        // create a task to asynchronously read and write to the buffer
         _pipe = new Pipe();
         var fillTask = FillPipeAsync(token);
         var readTask = ReadPipeAsync(token);
-        
-        await Task.WhenAll(fillTask, readTask);
+
+        return Task.WhenAll(fillTask, readTask);
     }
-    
+
     private async Task FillPipeAsync(CancellationToken token)
     {
-        var writer = _pipe.Writer;
+        var writer = _pipe!.Writer;
         while (!token.IsCancellationRequested)
         {
-            var memory = writer.GetMemory(MinimumBufferSize);
+            var memory = writer.GetMemory(minimumBufferSize);
             try
             {
-                // read from stream into the buffer
                 var bytesRead = await stream.ReadAsync(memory, token);
                 if (bytesRead == 0)
                 {
                     break;
                 }
-                    
+
                 writer.Advance(bytesRead);
             }
             catch (Exception e)
@@ -44,32 +38,29 @@ public class NetworkStreamProcessor(Stream stream, Func<ReadOnlySequence<byte>, 
                 break;
             }
 
-            // write to read buffer
             var result = await writer.FlushAsync(token);
             if (result.IsCompleted)
             {
                 break;
             }
         }
-          
+
         await writer.CompleteAsync();
     }
 
     private async Task ReadPipeAsync(CancellationToken token)
     {
-        var reader = _pipe.Reader;
+        var reader = _pipe!.Reader;
         while (!token.IsCancellationRequested)
         {
             var result = await reader.ReadAsync(token);
-            var buffer = result.Buffer;
-            var dataProcessed = processData(buffer);
-            // no bytes were processed, dont advance
-            if (dataProcessed == -1)
+            if (result.IsCanceled)
             {
-                continue;
+                break;
             }
 
-            // advance to unread bytes
+            var buffer = result.Buffer;
+            var dataProcessed = dataProcessor.ProcessIncomingData(buffer);
             reader.AdvanceTo(buffer.GetPosition(dataProcessed));
             if (result.IsCompleted)
             {

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace SshServer;
+namespace Common;
 
 /// <summary>
 /// Basic config reader
@@ -8,29 +8,38 @@ namespace SshServer;
 /// <param name="filePath">The file path of the config</param>
 public class ConfigReader
 {
-    private Dictionary<string, string> configValues = [];
-    
+    private readonly Dictionary<string, string> _configValues = [];
+
     public ConfigReader(string filePath)
     {
         using var reader = File.OpenText(filePath);
         while (!reader.EndOfStream)
         {
             var configEntry = reader.ReadLine()!;
-            
-            var line = reader.ReadLine();
-            if (line == null)
+            if (configEntry.StartsWith("//"))
+            {
+                continue;
+            }
+
+            if (reader.EndOfStream)
             {
                 throw new Exception($"Unable to find value associated with config entry {configEntry}");
             }
-            
-            var sb = new StringBuilder(line);
-            while (!reader.EndOfStream && !string.IsNullOrEmpty(line))
+
+            var sb = new StringBuilder();
+            while (!reader.EndOfStream)
             {
+                var line = reader.ReadLine()!;
+                if (line.StartsWith("//"))
+                {
+                    continue;
+                }
+
                 line = reader.ReadLine();
                 sb.AppendLine(line);
             }
-            
-            configValues[configEntry] = sb.ToString();
+
+            _configValues[configEntry] = sb.ToString();
         }
     }
 
@@ -41,11 +50,6 @@ public class ConfigReader
     /// <returns>The key, or null if not found</returns>
     public string? ReadValue(string value)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-        
-        return configValues.GetValueOrDefault(value);
+        return string.IsNullOrWhiteSpace(value) ? null : _configValues.GetValueOrDefault(value);
     }
 }
